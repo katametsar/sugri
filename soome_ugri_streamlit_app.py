@@ -70,8 +70,25 @@ def normalize_object_id(series):
 @st.cache_data
 def load_data():
     objects = pd.read_csv(DATA_DIR / "objects_app.csv")
+    categories = pd.read_csv(
+        DATA_DIR / "objects_categories.csv",
+        dtype={"object_id": "string"},
+    )
     materials = pd.read_csv(DATA_DIR / "materials_long.csv")
     collectors = pd.read_csv(DATA_DIR / "collectors_long.csv")
+
+    required_category_columns = {"object_id", "category", "subcategory", "cleaned_title"}
+    missing = required_category_columns - set(categories.columns)
+    if missing:
+        raise ValueError(f"Kategooriate tabelist puuduvad veerud: {sorted(missing)}")
+    if categories["object_id"].duplicated().any():
+        raise ValueError("Kategooriate tabelis on dubleeritud object_id väärtusi.")
+
+    categories["object_id"] = normalize_object_id(categories["object_id"])
+    for column in ["category", "subcategory", "cleaned_title"]:
+        categories[column] = categories[column].astype("string").str.strip()
+        categories[column] = categories[column].replace("", pd.NA)
+    categories = categories[["object_id", "category", "subcategory", "cleaned_title"]]
 
     # Rakenduse ainus kohainfo allikas on uuendatud museaalipõhine töövihik.
     place_path = DATA_DIR / "museaalide_kogumiskohad.xlsm"
@@ -118,9 +135,16 @@ def load_data():
     )
 
 
-    for table in [objects, materials, collectors, best_place]:
+    for table in [objects, categories, materials, collectors, best_place]:
         if "object_id" in table.columns:
             table["object_id"] = normalize_object_id(table["object_id"])
+
+    objects = objects.merge(
+        categories,
+        on="object_id",
+        how="left",
+        validate="one_to_one",
+    )
 
     if "year" in objects.columns:
         objects["year"] = pd.to_numeric(
@@ -128,7 +152,7 @@ def load_data():
             errors="coerce",
         )
 
-    for table in [objects, materials, collectors, best_place]:
+    for table in [objects, categories, materials, collectors, best_place]:
         for col in table.select_dtypes(include="object").columns:
             table[col] = (
                 table[col]
@@ -259,6 +283,35 @@ def load_data():
 
 objects, materials, collectors, best_place = load_data()
 
+@st.cache_data
+def load_pictures(file_mtime):
+    pictures = pd.read_csv(DATA_DIR / "pictures.csv", dtype="string")
+    pictures["object_id"] = normalize_object_id(pictures["object_id"])
+    pictures["thumbnail_url"] = (
+        "https://www.muis.ee/digitaalhoidla/api/meedia/pisipilt?id="
+        + pictures["media_id"].str.strip()
+    )
+    return pictures
+
+
+pictures_path = DATA_DIR / "pictures.csv"
+if pictures_path.exists():
+    pictures = load_pictures(pictures_path.stat().st_mtime_ns)
+else:
+    pictures = pd.DataFrame(
+        columns=["object_id", "media_id", "media_url", "rights", "thumbnail_url"]
+    )
+
+
+# Üks esinduspilt museaali kohta, säilitades museaalide ridade arvu.
+first_pictures = pictures.dropna(subset=["object_id", "thumbnail_url"]).drop_duplicates(
+    subset="object_id", keep="first"
+)
+objects["thumbnail_url"] = normalize_object_id(objects["object_id"]).map(
+    first_pictures.set_index("object_id")["thumbnail_url"]
+)
+
+
 
 # ─────────────────────────────────────────────────────────
 # Helpers
@@ -294,8 +347,12 @@ def readable_count(n):
 
 
 TABLE_COLUMN_CONFIG = {
+    "thumbnail_url": st.column_config.ImageColumn("Pilt", width="small"),
     "museal_number": "Museaali number",
     "title": "Eseme nimi",
+    "cleaned_title": "Puhastatud nimetus",
+    "category": "Eseme kategooria",
+    "subcategory": "Alamkategooria",
     "ethnic_group": "Rahvus",
     "ethnic_group_detail": "Rahvarühm",
     "material_categories_joined": "Materjalikategooria",
@@ -315,8 +372,11 @@ TABLE_COLUMN_CONFIG = {
 def museum_table_columns(df):
     """Return the standard user-facing museum table columns that exist in df."""
     wanted = [
+        "thumbnail_url",
         "museal_number",
         "title",
+        "category",
+        "subcategory",
         "ethnic_group",
         "ethnic_group_detail",
         "material_categories_joined",
@@ -338,9 +398,10 @@ def show_museum_table(df, limit=500):
         st.info("Kuvatavaid museaaliandmeid ei leitud.")
         return
     st.dataframe(
-        df[cols].head(limit),
+        df[cols].head(min(limit, 50)),
         use_container_width=True,
         hide_index=True,
+        row_height=80,
         column_config={
             c: TABLE_COLUMN_CONFIG[c]
             for c in cols
@@ -362,6 +423,8 @@ def apply_all_filters(
     include_unknown_years=False,
     selected_ethnic=None,
     selected_ethnic_detail=None,
+    selected_category=None,
+    selected_subcategory=None,
     selected_material_categories=None,
     selected_materials=None,
     selected_collectors=None,
@@ -377,7 +440,8 @@ def apply_all_filters(
     if "search" not in exclude and search_text:
         mask = pd.Series(False, index=filtered.index)
         for col in [
-            "title", "description", "ethnic_group", "ethnic_group_detail", "museal_number",
+            "title", "cleaned_title", "description", "ethnic_group", "ethnic_group_detail", "museal_number",
+            "category", "subcategory",
             "materials_joined", "material_categories_joined", "collectors_joined",
             "best_place", "country",
             "modern_region_est", "modern_rajon_est",
@@ -424,6 +488,12 @@ def apply_all_filters(
             filtered["ethnic_group_detail"].isin(selected_ethnic_detail)
         ]
 
+    if "category" not in exclude and selected_category and "category" in filtered.columns:
+        filtered = filtered[filtered["category"].isin(selected_category)]
+
+    if "subcategory" not in exclude and selected_subcategory and "subcategory" in filtered.columns:
+        filtered = filtered[filtered["subcategory"].isin(selected_subcategory)]
+
     if "material_category" not in exclude and selected_material_categories:
         ids = ids_for_long_filter(materials, "material_category", selected_material_categories)
         if ids is not None:
@@ -463,6 +533,8 @@ def option_df_for(exclude_name):
         include_unknown_years=st.session_state.get("include_unknown_years", False),
         selected_ethnic=st.session_state.get("ethnic_group", []),
         selected_ethnic_detail=st.session_state.get("ethnic_group_detail", []),
+        selected_category=st.session_state.get("category", []),
+        selected_subcategory=st.session_state.get("subcategory",[]),
         selected_material_categories=st.session_state.get("material_category", []),
         selected_materials=st.session_state.get("material", []),
         selected_collectors=st.session_state.get("collector", []),
@@ -489,7 +561,7 @@ def clean_stale_selection(key, valid_options):
 def reset_filters():
     st.session_state["search_text"] = ""
     st.session_state["include_unknown_years"] = False
-    for key in ["ethnic_group", "ethnic_group_detail", "material_category", "material",
+    for key in ["ethnic_group", "ethnic_group_detail", "category", "subcategory", "material_category", "material",
                 "collector", "country", "modern_region_est", "modern_rajon_est"]:
         st.session_state[key] = []
     if "year" in objects.columns and objects["year"].notna().any():
@@ -509,7 +581,7 @@ if "search_text" not in st.session_state:
 if "include_unknown_years" not in st.session_state:
     st.session_state["include_unknown_years"] = False
 
-for key in ["ethnic_group", "ethnic_group_detail", "material_category", "material",
+for key in ["ethnic_group", "ethnic_group_detail", "category", "subcategory", "material_category", "material",
             "collector", "country", "modern_region_est", "modern_rajon_est"]:
     if key not in st.session_state:
         st.session_state[key] = []
@@ -587,6 +659,16 @@ if "ethnic_group_detail" in objects.columns:
         key="ethnic_group_detail",
     )
 
+if "category" in objects.columns:
+    opts = unique_clean(option_df_for("category")["category"])
+    clean_stale_selection("category", opts)
+    st.sidebar.multiselect("Eseme kategooria", opts, key="category")
+
+if "subcategory" in objects.columns:
+    opts = unique_clean(option_df_for("subcategory")["subcategory"])
+    clean_stale_selection("subcategory", opts)
+    st.sidebar.multiselect("Eseme alamkategooria", opts, key="subcategory")
+
 if "material_category" in materials.columns:
     opts = long_options_for(materials, "material_category", option_df_for("material_category"))
     clean_stale_selection("material_category", opts)
@@ -629,6 +711,8 @@ df = apply_all_filters(
     include_unknown_years=st.session_state.get("include_unknown_years", False),
     selected_ethnic=st.session_state.get("ethnic_group", []),
     selected_ethnic_detail=st.session_state.get("ethnic_group_detail", []),
+    selected_category=st.session_state.get("category", []),
+    selected_subcategory=st.session_state.get("subcategory", []),
     selected_material_categories=st.session_state.get("material_category", []),
     selected_materials=st.session_state.get("material", []),
     selected_collectors=st.session_state.get("collector", []),
@@ -675,10 +759,11 @@ if len(df) == 0:
 # Tabs
 # ─────────────────────────────────────────────────────────
 
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
     [
         "Ülevaade",
         "Rahvarühmad",
+        "Kategooriad",
         "Materjalid",
         "Kogujad",
         "Kohad",
@@ -757,9 +842,93 @@ with tab2:
         st.info("Rahvarühma veergu ei leitud.")
 
 
-# ── Tab 3: Materjalid ─────────────────────────────────────
+# ── Tab 3: Kategooriad ────────────────────────────────────
 
 with tab3:
+    st.subheader("Esemete kategooriad")
+
+    if "category" in df.columns and df["category"].notna().any():
+        category_counts = (
+            df["category"]
+            .dropna()
+            .value_counts()
+            .rename_axis("category")
+            .reset_index(name="count")
+        )
+        fig = px.bar(
+            category_counts,
+            x="count",
+            y="category",
+            orientation="h",
+            title="Museaalide jaotus kategooriate järgi",
+            labels={"count": "Museaalide arv", "category": "Kategooria"},
+        )
+        fig.update_layout(yaxis={"autorange": "reversed"}, height=650)
+        st.plotly_chart(fig, use_container_width=True)
+
+        chosen_category = st.selectbox(
+            "Vaata ühe kategooria museaale",
+            [""] + category_counts["category"].tolist(),
+        )
+        if chosen_category:
+            category_df = df[df["category"] == chosen_category]
+
+            st.markdown(
+                f"Leitud **{len(category_df)}** museaali kategoorias "
+                f"**{chosen_category}**."
+            )
+
+            if (
+                "subcategory" in category_df.columns
+                and category_df["subcategory"].notna().any()
+            ):
+                subcategory_counts = (
+                    category_df["subcategory"]
+                    .dropna()
+                    .value_counts()
+                    .rename_axis("subcategory")
+                    .reset_index(name="count")
+                )
+
+                fig_sub = px.bar(
+                    subcategory_counts,
+                    x="count",
+                    y="subcategory",
+                    orientation="h",
+                    title=f"{chosen_category}: alamkategooriad",
+                    labels={
+                        "count": "Museaalide arv",
+                        "subcategory": "Alamkategooria",
+                    },
+                )
+                fig_sub.update_layout(
+                    yaxis={"autorange": "reversed"},
+                    height=max(300, len(subcategory_counts) * 30),
+                )
+                st.plotly_chart(fig_sub, use_container_width=True)
+
+                chosen_subcategory = st.selectbox(
+                    "Vali alamkategooria",
+                    options=[""] + subcategory_counts["subcategory"].tolist(),
+                    format_func=lambda value: value or "Kõik alamkategooriad",
+                    key="tab3_subcategory",
+                )
+
+                if chosen_subcategory:
+                    category_df = category_df[
+                        category_df["subcategory"] == chosen_subcategory
+                    ]
+
+                st.caption(f"Valikus {len(category_df)} museaali.")
+            else:
+                st.info("Selle kategooria alamkategooriaandmed puuduvad.")
+
+            show_museum_table(category_df, limit=300)
+
+
+# ── Tab 4: Materjalid ─────────────────────────────────────
+
+with tab4:
     st.subheader("Materjalid")
 
     ids = set(df["object_id"].astype(str))
@@ -800,9 +969,9 @@ with tab3:
     show_museum_table(material_objects.drop_duplicates("object_id"), limit=500)
 
 
-# ── Tab 4: Kogujad ────────────────────────────────────────
+# ── Tab 5: Kogujad ────────────────────────────────────────
 
-with tab4:
+with tab5:
     st.subheader("Kogujad")
 
     ids = set(df["object_id"].astype(str))
@@ -874,9 +1043,9 @@ with tab4:
         collectors_path=DATA_DIR / "collectors_long.csv",
     )
 
-# ── Tab 5: Kohad ──────────────────────────────────────────
+# ── Tab 6: Kohad ──────────────────────────────────────────
 
-with tab5:
+with tab6:
     st.subheader("Kohad")
 
     render_map(df)
@@ -948,9 +1117,9 @@ with tab5:
             )
 
 
-# ── Tab 6: Andmetabel ─────────────────────────────────────
+# ── Tab 7: Andmetabel ─────────────────────────────────────
 
-with tab6:
+with tab7:
     st.subheader("Andmetabel")
 
     default_cols = museum_table_columns(df)
@@ -963,24 +1132,29 @@ with tab6:
             TABLE_COLUMN_CONFIG[c]
             if c in TABLE_COLUMN_CONFIG
             and isinstance(TABLE_COLUMN_CONFIG[c], str)
-            else c
+            else "Pilt" if c == "thumbnail_url" else c
         ),
     )
 
-    if len(df) > 1000:
-        st.markdown(
-            f"Kuvatakse esimesed **1000** rida **{readable_count(len(df))}** reast. "
-            "CSV allalaadimine sisaldab kõiki filtreeritud ridu."
-        )
-    else:
-        st.markdown(
-            f"Kuvatakse **{readable_count(len(df))}** rida. "
-            "CSV allalaadimine sisaldab kõiki filtreeritud ridu."
-        )
+    page_size = 50
+    page_count = max(1, (len(df) + page_size - 1) // page_size)
+    if st.session_state.get("museum_table_page", 1) > page_count:
+        st.session_state["museum_table_page"] = 1
+    page = st.number_input(
+        "Lehekülg", min_value=1, max_value=page_count,
+        step=1, key="museum_table_page",
+    )
+    start = (page - 1) * page_size
+    st.caption(
+        f"Kuvatakse {min(start + 1, len(df))}–{min(start + page_size, len(df))} "
+        f"/ {readable_count(len(df))} museaali. "
+        "CSV allalaadimine sisaldab kõiki filtreeritud ridu."
+    )
 
     if selected_cols:
         st.dataframe(
-            df[selected_cols].head(1000),
+            df[selected_cols].iloc[start:start + page_size],
+            row_height=80,
             use_container_width=True,
             hide_index=True,
             column_config={

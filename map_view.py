@@ -45,7 +45,7 @@ def display_items(items, heading):
         return
     st.caption(f"{items['object_id'].nunique():,} museaali".replace(",", " "))
     columns = {
-        "museal_number": "Museaalinumber", "title": "Eseme nimetus",
+        "thumbnail_url": "Pilt", "museal_number": "Museaalinumber", "title": "Eseme nimetus",
         "year": "Kogumisaasta", "collectors_joined": "Koguja",
         "ethnic_group": "Rahvus", "ethnic_group_detail": "Rahvarühm",
         "best_place": "Algne kohakirjeldus", "modern_region_est": "Regioon",
@@ -58,9 +58,16 @@ def display_items(items, heading):
     view = (items[found]
             .drop_duplicates(subset=["museal_number"] if "museal_number" in found else None)
             .rename(columns=columns))
-    config = ({"MuIS": st.column_config.LinkColumn("MuIS", display_text="Ava MuISis")}
-              if "MuIS" in view.columns else {})
-    st.dataframe(view.head(500), hide_index=True, width="stretch", column_config=config)
+    config = {}
+    if "MuIS" in view.columns:
+        config["MuIS"] = st.column_config.LinkColumn(
+            "MuIS", display_text="Ava MuISis"
+        )
+    if "Pilt" in view.columns:
+        config["Pilt"] = st.column_config.ImageColumn(
+            "Pilt", width="small"
+        )
+    st.dataframe(view.head(500), hide_index=True, width="stretch", column_config=config, row_height=80,)
     if len(view) > 500:
         st.caption("Tabelis kuvatakse esimesed 500 museaali.")
 

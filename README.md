@@ -1,6 +1,6 @@
 # Soome-ugri esemekogu uurimisrakendus
 
-Interaktiivne uurimisrakendus Eesti Rahva Muuseumi (ERM) soome-ugri esemekogu metaandmete uurimiseks. Rakendus võimaldab [MuISist](https://www.muis.ee/) pärinevaid museaalikirjeid võrrelda ja filtreerida rahvuse, täpsema rahvarühma, materjali, koguja, kogumisaja ning asukoha järgi.
+Interaktiivne uurimisrakendus Eesti Rahva Muuseumi (ERM) soome-ugri esemekogu metaandmete uurimiseks. Rakendus võimaldab [MuISist](https://www.muis.ee/) pärinevaid museaalikirjeid võrrelda ja filtreerida rahvuse, täpsema rahvarühma, eseme kategooria, materjali, koguja, kogumisaja ning asukoha järgi.
 
 **[Ava rakendus Streamlitis](https://soome-ugri-esemekogu.streamlit.app/)**
 
@@ -9,7 +9,9 @@ Rakendus on arenev prototüüp. Selle esmane sihtrühm on uurijad; edaspidi on e
 ## Mida rakenduses teha saab?
 
 - Uurida kogu üldvaateid ja museaalide andmetabeleid ning avada algseid kirjeid MuISis.
-- Filtreerida museaale rahvuse ja rahvarühma, materjalikategooria ja materjali, koguja, kogumisaasta, riigi, tänapäevase regiooni ning rajooni/omavalitsuse järgi.
+- Filtreerida museaale rahvuse ja rahvarühma, eseme kategooria, materjalikategooria ja materjali, koguja, kogumisaasta, riigi, tänapäevase regiooni ning rajooni/omavalitsuse järgi.
+- Vaadata esemete kategooriate jaotust ning kategooria museaalide tabelit.
+- Soovi korral lisada andmetabelisse puhastatud nimetus; algne MuISi nimetus säilib eraldi.
 - Vaadata kogujate koosesinemise võrgustikke.
 - Uurida kogumiskohtade viitepunkte Foliumi/Leafleti kaardil. Venemaa regioonipiirid laaditakse [geoBoundariesi](https://www.geoboundaries.org/) andmetest. Kaardipunktil klõpsates kuvatakse all tabelis selle punktiga seotud museaalid.
 
@@ -43,6 +45,7 @@ Töötlus ei ole täies ulatuses ühe käsuga taasesitatav: lõppandmestik sisal
 | `map_view.py` | Foliumi kaart, geoBoundariesi regioonipiirid ja punktipõhine tabelifilter |
 | `collector_network.py` | Kogujate koosesinemise võrgustikuvaade |
 | `app_ready_tables/objects_app.csv` | Museaalide põhitabel |
+| `app_ready_tables/objects-categories.csv` | Museaalide kategooriad ühise `object_id` järgi |
 | `app_ready_tables/materials_long.csv` | Museaalide materjalid |
 | `app_ready_tables/collectors_long.csv` | Museaalide kogujad |
 | `app_ready_tables/museaalide_kogumiskohad.xlsm` | Kohainfo; rakendus loeb lehte `Asukohad` |
@@ -66,7 +69,7 @@ python -m pip install -r requirements.txt
 streamlit run soome_ugri_streamlit_app.py
 ```
 
-Rakenduse käivitamiseks peavad eespool loetletud neli andmefaili paiknema kaustas `app_ready_tables/`. Kaardipõhi ja geoBoundariesi piirid vajavad võrguühendust. Rakenduse tavapärane kasutamine ei nõua Claude API võtit: see oli vajalik andmete varasemas ettevalmistusetapis.
+Rakenduse käivitamiseks peavad eespool loetletud andmefailid paiknema kaustas `app_ready_tables/`. Kaardipõhi ja geoBoundariesi piirid vajavad võrguühendust. Rakenduse tavapärane kasutamine ei nõua Claude API võtit: see oli vajalik andmete varasemas ettevalmistusetapis.
 
 `requirements.txt` kirjeldab sõltuvusi, kuid ei lukusta kõiki transitiivseid paketiversioone. Keskkonna täpsemaks taastamiseks vt [keskkonna kirjeldust](ENVIRONMENT.md). Rakenduse käivitamine ja kogu algandmete ettevalmistamine on eri toimingud.
 
@@ -75,4 +78,3 @@ Rakenduse käivitamiseks peavad eespool loetletud neli andmefaili paiknema kaust
 Repositooriumi `Procfile` käivitab Streamliti veebirakenduse Renku sessioonis. See ei ole eraldi automatiseeritud andmepuhastuse töövoog. Andmete ettevalmistamise etapid ja nende piirangud on kirjeldatud failis [DATA_PREPARATION.md](DATA_PREPARATION.md).
 
 **Autor ja töövoo kirjeldus:** Kata Maria Metsar, Eesti Rahva Muuseum. Põhjalikum metoodiline ülevaade: *MuISi andmetest soome-ugri esemekogu uurimisrakenduseni* (september 2026).
-

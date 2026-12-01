@@ -338,14 +338,18 @@ def _render_overview(
     collector_counts: pd.Series,
     max_labels: int = 30,
 ) -> None:
-    minimum_shared = st.slider(
-        "Vähemalt mitu ühist museaali (koostöö tugevus)",
-        min_value=1,
-        max_value=max(1, int(pairs["shared_objects"].max())),
-        value=1,
-        key="collector_network_overview_min_shared",
-        help="Näita ainult neid koostöösuhteid, kus kaks kogujat jagavad vähemalt nii mitut museaali.",
-    )
+    max_shared = max(1, int(pairs["shared_objects"].max()))
+    if max_shared > 1:
+        minimum_shared = st.slider(
+            "Vähemalt mitu ühist museaali (koostöö tugevus)",
+            min_value=1,
+            max_value=max_shared,
+            value=1,
+            key="collector_network_overview_min_shared",
+            help="Näita ainult neid koostöösuhteid, kus kaks kogujat jagavad vähemalt nii mitut museaali.",
+        )
+    else:
+        minimum_shared = 1
     visible_pairs = pairs[pairs["shared_objects"] >= minimum_shared]
 
     if visible_pairs.empty:
@@ -445,13 +449,17 @@ def render_collectors_network(
     )
     selected_pairs = selected_pairs.sort_values("shared_objects", ascending=False)
 
-    minimum_shared = st.slider(
-        "Vähemalt mitu ühist museaali?",
-        min_value=1,
-        max_value=max(1, int(selected_pairs["shared_objects"].max())),
-        value=1,
-        key="collector_network_min_shared",
-    )
+    max_shared = max(1, int(selected_pairs["shared_objects"].max()))
+    if max_shared > 1:
+        minimum_shared = st.slider(
+            "Vähemalt mitu ühist museaali?",
+            min_value=1,
+            max_value=max_shared,
+            value=1,
+            key="collector_network_min_shared",
+        )
+    else:
+        minimum_shared = 1
     visible_partners = selected_pairs[
         selected_pairs["shared_objects"] >= minimum_shared
     ].head(max_partners)
