@@ -45,7 +45,7 @@ def display_items(items, heading):
         return
     st.caption(f"{items['object_id'].nunique():,} museaali".replace(",", " "))
     columns = {
-        "thumbnail_url": "Pilt", "museal_number": "Museaalinumber", "title": "Eseme nimetus",
+        "thumbnail_url": "Pilt", "museal_number": "Museaalinumber", "cleaned_title": "Eseme nimetus",
         "year": "Kogumisaasta", "collectors_joined": "Koguja",
         "ethnic_group": "Rahvus", "ethnic_group_detail": "Rahvarühm",
         "best_place": "Algne kohakirjeldus", "modern_region_est": "Regioon",

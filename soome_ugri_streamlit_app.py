@@ -350,7 +350,7 @@ TABLE_COLUMN_CONFIG = {
     "thumbnail_url": st.column_config.ImageColumn("Pilt", width="small"),
     "museal_number": "Museaali number",
     "title": "Eseme nimi",
-    "cleaned_title": "Puhastatud nimetus",
+    "cleaned_title": "Eseme nimetus",
     "category": "Eseme kategooria",
     "subcategory": "Alamkategooria",
     "ethnic_group": "Rahvus",
@@ -374,7 +374,7 @@ def museum_table_columns(df):
     wanted = [
         "thumbnail_url",
         "museal_number",
-        "title",
+        "cleaned_title",
         "category",
         "subcategory",
         "ethnic_group",
@@ -799,15 +799,31 @@ with tab1:
             st.info("Aastaandmeid ei leitud.")
 
     with col2:
-        if "title" in df.columns:
-            top_titles = df["title"].dropna().value_counts().head(15).reset_index()
-            top_titles.columns = ["title", "count"]
-            fig = px.bar(
-                top_titles, x="count", y="title", orientation="h",
-                title="Levinumad nimetused",
-                labels={"count": "Arv", "title": "Nimetus"},
+        if "category" in df.columns:
+            top_categories = (
+                df["category"]
+                .dropna()
+                .value_counts()
+                .head(15)
+                .reset_index()
             )
-            fig.update_layout(yaxis={"autorange": "reversed"}, height=420)
+            top_categories.columns = ["category", "count"]
+
+            fig = px.bar(
+                top_categories,
+                x="count",
+                y="category",
+                orientation="h",
+                title="Levinumad kategooriad",
+                labels={
+                    "count": "Museaalide arv",
+                    "category": "Kategooria",
+                },
+            )
+            fig.update_layout(
+                yaxis={"autorange": "reversed"},
+                height=420,
+            )
             st.plotly_chart(fig, use_container_width=True)
 
     st.markdown("#### Näited filtrisse jäänud museaalidest")
@@ -1126,7 +1142,7 @@ with tab7:
 
     selected_cols = st.multiselect(
         "Vali kuvatavad veerud",
-        options=list(df.columns),
+        options=[c for c in df.columns if c not in {"title", "description"}],
         default=default_cols,
         format_func=lambda c: (
             TABLE_COLUMN_CONFIG[c]

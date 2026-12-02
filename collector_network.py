@@ -508,7 +508,7 @@ def render_collectors_network(
 
     preferred_columns = [
         "museal_number",
-        "title",
+        "cleaned_title",
         "year",
         "ethnic_group",
         "best_place",
@@ -526,7 +526,9 @@ def render_collectors_network(
         shared_objects[columns].drop_duplicates("object_id"),
         hide_index=True,
         use_container_width=True,
-        column_config={
-            "object_url": st.column_config.LinkColumn("MuISi link", display_text="Ava"),
-        } if "object_url" in columns else None,
+                column_config={
+            "cleaned_title": "Eseme nimetus",
+            "object_url": st.column_config.LinkColumn(
+                "MuISi link", display_text="Ava"
+            ),},
     )
